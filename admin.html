@@ -223,6 +223,10 @@
         const LKW_PRIO = ['Marcel','Gabor','Werner','Skender','Philipp','Besim','Nahinsan','Nagesh','Okan','Abuzer','Goitom'];
         
         let touren=[],rangliste=[],news=[],chauffeure=[],statistik={},geburtstage=[],termine=[],wiederkehrend=[],rampen=[],uploadedImageBase64='';
+        // Wird true, sobald die Tourenliste aus Firebase angekommen ist.
+        // Schutz davor, eine noch nicht geladene (= leere) Liste zurueckzuschreiben
+        // und damit alle Touren zu loeschen.
+        let tourenGeladen=false;
         let nachtschichtAktiv=false;
         let nachtBereiche={kommissionierung:[],ek:[],ekr:[],chauffeure:[],markthalleZH:[],markthalleFR:[],lkw:[]};
         let nachtVerteilung=null;
@@ -250,7 +254,7 @@
         }
 
         function setupRealtimeListeners(){
-            db.collection('settings').doc('touren').onSnapshot(doc=>{if(doc.exists&&doc.data().list){touren=doc.data().list;renderTouren();renderTourenConfig();}else{touren=[];renderTouren();}});
+            db.collection('settings').doc('touren').onSnapshot(doc=>{tourenGeladen=true;if(doc.exists&&doc.data().list){touren=doc.data().list;renderTouren();renderTourenConfig();}else{touren=[];renderTouren();}});
             db.collection('settings').doc('rangliste').onSnapshot(doc=>{if(doc.exists&&doc.data().list){rangliste=doc.data().list;renderRangliste();renderStatistik();}});
             db.collection('settings').doc('news').onSnapshot(doc=>{news=doc.exists?doc.data().list||[]:[];renderNews();});
             db.collection('settings').doc('chauffeure').onSnapshot(doc=>{if(doc.exists&&doc.data().list){chauffeure=doc.data().list;while(chauffeure.length<MAX_CHAUFFEURE)chauffeure.push({name:'',excluded:false});renderChauffeure();renderTouren();renderTourenConfig();}});
@@ -668,8 +672,23 @@
         async function updateTourRampe(i,v){touren[i].rampe=v;await saveTouren();}
         async function addTour(){if(touren.length>=MAX_TOUREN){alert('Max. '+MAX_TOUREN+' Touren!');return;}touren.push({name:'Neue Tour',fahrer:'',status:'kommissionieren',rampe:''});await saveTouren();renderTourenConfig();}
         async function deleteTour(i){if(!confirm(`"${touren[i].name}" löschen?`))return;touren.splice(i,1);await saveTouren();renderTourenConfig();}
-        async function saveTouren(){await db.collection('settings').doc('touren').set({list:touren});showSuccess();}
-        async function resetTouren(){if(confirm('Alle auf Kommissionieren?')){touren.forEach(t=>t.status='kommissionieren');await saveTouren();renderTouren();}}
+        async function saveTouren(){
+            // Schutz: niemals speichern, bevor die Liste aus Firebase da ist.
+            // Sonst wuerde eine leere Liste alle Touren ueberschreiben.
+            if(!tourenGeladen){
+                alert('⚠️ Touren sind noch nicht geladen.\n\nNicht gespeichert. Bitte Seite neu laden und nochmal versuchen.');
+                return;
+            }
+            await db.collection('settings').doc('touren').set({list:touren});
+            showSuccess();
+        }
+        async function resetTouren(){
+            if(!tourenGeladen||touren.length===0){
+                alert('⚠️ Keine Touren geladen.\n\nNichts geaendert. Bitte Seite neu laden.');
+                return;
+            }
+            if(confirm('Alle auf Kommissionieren?')){touren.forEach(t=>t.status='kommissionieren');await saveTouren();renderTouren();}
+        }
         
         function renderRangliste(){let p=0;document.getElementById('ranglisteContainer').innerHTML=rangliste.map((r,i)=>{if(r.excluded)return'';p++;return`<div class="rangliste-item${r.kunde?' has-kunde':''}${r.abwesend?' abwesend':''}"><span class="rang-nummer">${p}</span><div class="rangliste-info"><strong>${r.fahrer}</strong><span class="stat">📊 ${statistik[r.fahrer]||0} NL</span></div><div class="kunde-input"><input placeholder="Kunde..." value="${r.kunde||''}" onchange="updateKunde(${i},this.value)"></div><div class="rangliste-actions"><button class="move-down" onclick="moveToBottom(${i})">⬇️ Unten</button></div><label class="checkbox-label" style="margin-top:8px;width:100%"><input type="checkbox"${r.abwesend?' checked':''} onchange="toggleAbwesend(${i})">🏠 Abwesend</label></div>`;}).join('');}
         function renderStatistik(){document.getElementById('statistikGrid').innerHTML=rangliste.filter(r=>!r.excluded).map(r=>`<div class="statistik-item"><div class="name">${r.fahrer}</div><div class="count">${statistik[r.fahrer]||0}</div></div>`).join('');}
