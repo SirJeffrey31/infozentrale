@@ -403,14 +403,20 @@
                 const tourenDoc = await db.collection('settings').doc('touren').get();
                 if (tourenDoc.exists) {
                     const touren = tourenDoc.data().list;
-                    touren.forEach(t => t.status = 'kommissionieren');
-                    await db.collection('settings').doc('touren').set({list: touren});
+                    // Nur zurueckschreiben, wenn wirklich Touren da sind.
+                    // Eine leere Liste nie speichern - das wuerde die Touren loeschen.
+                    if (Array.isArray(touren) && touren.length > 0) {
+                        touren.forEach(t => t.status = 'kommissionieren');
+                        await db.collection('settings').doc('touren').set({list: touren});
+                    }
                 }
                 const ranglisteDoc = await db.collection('settings').doc('rangliste').get();
                 if (ranglisteDoc.exists) {
                     const rangliste = ranglisteDoc.data().list;
-                    rangliste.forEach(r => { r.abwesend = false; r.kunde = ''; });
-                    await db.collection('settings').doc('rangliste').set({list: rangliste});
+                    if (Array.isArray(rangliste) && rangliste.length > 0) {
+                        rangliste.forEach(r => { r.abwesend = false; r.kunde = ''; });
+                        await db.collection('settings').doc('rangliste').set({list: rangliste});
+                    }
                 }
             }
         }
